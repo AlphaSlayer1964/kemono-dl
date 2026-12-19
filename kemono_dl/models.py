@@ -191,8 +191,9 @@ class FileTemplateVaribales:
     file_ext: str
     sha256: str
     index: int
+    is_thumbnail: bool
 
-    def __init__(self, creator: Creator, post: Post, attachment: Attachment) -> None:
+    def __init__(self, creator: Creator, post: Post, attachment: Attachment, is_thumbnail: bool = False) -> None:
         server_filename = attachment.path.split("/")[-1]
         server_file_name, server_file_ext = splitext(server_filename)
         sha256 = server_file_name
@@ -218,6 +219,7 @@ class FileTemplateVaribales:
         self.file_ext = file_ext[1:]
         self.sha256 = sha256
         self.index = index
+        self.is_thumbnail = is_thumbnail
 
     def toDict(self, custom_variables: dict | None = None) -> dict[str, str]:
         template_variables_dict = asdict(self)

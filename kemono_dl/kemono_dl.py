@@ -8,7 +8,7 @@ import time
 from http.cookiejar import LoadError
 from typing import List, Literal
 
-from requests.exceptions import RequestException
+from requests.exceptions import HTTPError, RequestException
 
 from .downloader import download_file
 from .models import Attachment, Creator, FavoriteCreator, FileTemplateVaribales, Post
@@ -20,10 +20,22 @@ OverwriteMode = Literal[False, "soft", True]
 # NOTE: if two attachments have the same name (and in the same directory) but different sha256 hashes it will overwirte the first file with the second
 
 
+def _is_permanent_http_error(error: Exception) -> bool:
+    if not isinstance(error, HTTPError) or error.response is None:
+        return False
+    status_code = error.response.status_code
+    return 400 <= status_code < 500 and status_code not in (408, 429)
+
+
 class KemonoDL:
     COOMER_DOMAIN = "https://coomer.st"
     KEMONO_DOMAIN = "https://kemono.cr"
     PAWCHIVE_DOMAIN = "https://pawchive.pw"
+    THUMBNAIL_SERVERS = {
+        COOMER_DOMAIN: "https://img.coomer.st",
+        KEMONO_DOMAIN: "https://img.kemono.cr",
+        PAWCHIVE_DOMAIN: "https://img.pawchive.pw",
+    }
     POST_STEP_SIZE = 50
     URL_PARSE_PATTERN = r"^https://(kemono|coomer|pawchive)\.\w+/([^/]+)/user/([^/]+)(?:/post/([^/]+))?$"
     DEFAULT_OUTPUT_TEMPLATE = "{service}/{creator_id}/{post_id}/{filename}"
@@ -49,6 +61,7 @@ class KemonoDL:
         write_content: bool = False,
         write_json: bool = False,
         no_tmp: bool = False,
+        thumbnail_fallback: bool = False,
     ) -> None:
         self.domain = KemonoDL.COOMER_DOMAIN
         self.session = CustomSession()
@@ -65,6 +78,7 @@ class KemonoDL:
         self.write_content = write_content
         self.write_json = write_json
         self.no_tmp = no_tmp
+        self.thumbnail_fallback = thumbnail_fallback
 
         self.archive_file = archive_file
         self.archived_posts = []
@@ -329,6 +343,21 @@ class KemonoDL:
         if post_errors == 0:
             self.write_archive_file(domain, post.service, post.user, post.id)
 
+    def _thumbnail_url(self, domain: str, attachment: Attachment) -> str:
+        return f"{self.THUMBNAIL_SERVERS[domain]}/thumbnail/data{attachment.path}"
+
+    def _download_attachment_file(self, url: str, file_path: str) -> bool:
+        for _ in range(self.max_retries):
+            try:
+                download_file(self.session, url, file_path, temp_file=not self.no_tmp)
+                return True
+            except Exception as e:
+                print(f"[Error] Failed to download attachment from {url!r}: {e}")
+                if _is_permanent_http_error(e):
+                    return False
+        print(f"[Error] All {self.max_retries} download retries failed")
+        return False
+
     def download_post_attachments(self, domain: str, creator: Creator, post: Post):
         if not post.attachments:
             return 0
@@ -343,10 +372,11 @@ class KemonoDL:
                 continue
 
             template_variables = FileTemplateVaribales(creator, post, attachment)
+            output_template = self.output_templates.get("attachments", self.DEFAULT_OUTPUT_TEMPLATE)
 
             file_path = generate_file_path(
                 self.path,
-                self.output_templates.get("attachments", self.DEFAULT_OUTPUT_TEMPLATE),
+                output_template,
                 template_variables.toDict(self.custom_template_variables),
                 self.restrict_names,
             )
@@ -372,22 +402,46 @@ class KemonoDL:
             else:
                 url = f"{attachment.server}/data{attachment.path}"
 
-            for _ in range(self.max_retries):
-                try:
-                    download_file(self.session, url, file_path, temp_file=not self.no_tmp)
-                    break
-                except Exception as e:
-                    print(f"[Error] Failed to download attachment from {url!r}: {e}")
+            download_succeeded = self._download_attachment_file(url, file_path)
+            if download_succeeded:
+                actual_sha256 = get_sha256_hash(file_path)
+                if expected_sha256 == actual_sha256:
+                    continue
+                if not self.thumbnail_fallback:
+                    print(f"[Error] File downloaded with incorrect SHA-256. Expected: {expected_sha256} Actual: {actual_sha256}")
                     attachment_errors += 1
-            else:
-                print(f"[Error] All {self.max_retries} download reties failed")
+                    continue
+                print(f"[warning] File downloaded with incorrect SHA-256. Expected: {expected_sha256} Actual: {actual_sha256}")
+            elif not self.thumbnail_fallback:
                 attachment_errors += 1
                 continue
 
-            actual_sha256 = get_sha256_hash(file_path)
-            if expected_sha256 != actual_sha256:
-                print(f"[Error] File downloaded with incorrect SHA-256. Expected: {expected_sha256} Actual: {actual_sha256}")
+            thumbnail_url = self._thumbnail_url(domain, attachment)
+            thumbnail_variables = FileTemplateVaribales(creator, post, attachment, is_thumbnail=True)
+            thumbnail_path = generate_file_path(
+                self.path,
+                output_template,
+                thumbnail_variables.toDict(self.custom_template_variables),
+                self.restrict_names,
+            )
+
+            if thumbnail_path != file_path and os.path.exists(thumbnail_path) and self.force_overwrite is False:
+                print(f"[info] Thumbnail already exists at {thumbnail_path}")
+                if download_succeeded:
+                    os.remove(file_path)
+                continue
+
+            if os.path.exists(file_path + ".tmp"):
+                os.remove(file_path + ".tmp")
+            if thumbnail_path != file_path and download_succeeded:
+                os.remove(file_path)
+            os.makedirs(os.path.dirname(thumbnail_path), exist_ok=True)
+
+            print(f"[warning] Falling back to thumbnail: {thumbnail_url!r}")
+            if not self._download_attachment_file(thumbnail_url, thumbnail_path):
                 attachment_errors += 1
+                continue
+            print(f"[info] Downloaded thumbnail to {thumbnail_path!r}")
 
         return attachment_errors
 
