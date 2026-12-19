@@ -118,12 +118,13 @@ class Post:
         self.embed = post.get("embed", {})
 
         self.attachments = []
+        seen_paths = set()
 
         file = post.get("file", None)
         if file is not None:
             file_name = file.get("name", findNameFromPath(attachments, previews, file.get("path")))
             file_path = file.get("path", None)
-            if file and file_name and file_path:
+            if file and file_name and file_path and file_path not in seen_paths:
                 self.attachments.append(
                     Attachment(
                         name=file_name,
@@ -132,11 +133,12 @@ class Post:
                         server=findSeverFromPath(attachments, previews, file_path),
                     )
                 )
+                seen_paths.add(file_path)
 
         for a in post.get("attachments", []):
             a_name = a.get("name", findNameFromPath(attachments, previews, a.get("path")))
             a_path = a.get("path", None)
-            if a and a_name and a_path:
+            if a and a_name and a_path and a_path not in seen_paths:
                 self.attachments.append(
                     Attachment(
                         name=a_name,
@@ -145,6 +147,7 @@ class Post:
                         server=findSeverFromPath(attachments, previews, a_path),
                     )
                 )
+                seen_paths.add(a_path)
 
         self.captions = post.get("captions", None)
         self.tags = post.get("tags", None)
