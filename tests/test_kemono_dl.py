@@ -6,7 +6,7 @@ import pytest
 from requests import HTTPError
 
 from kemono_dl import KemonoDL
-from kemono_dl.models import Creator, FavoriteCreator, ParsedUrl, Post
+from kemono_dl.models import Creator, FavoriteCreator, Post
 
 TEST_DATA_PATH = "tests/data"
 
@@ -227,3 +227,21 @@ def test_load_cookies_exception(mock_cookiejar_cls, kemono_dl: KemonoDL, capsys)
     mock_jar.load.assert_called_once_with("cookies.txt")
     captured = capsys.readouterr().out
     assert "[Error] Failed to load cookies from cookies.txt" in captured
+
+
+def test_post_deduplicates_attachments_by_path() -> None:
+    post = Post(
+        {
+            "file": {"name": "preview.jpg", "path": "/same.jpg", "server": "https://n1.pawchive.pw"},
+            "attachments": [
+                {"name": "source.psd", "path": "/source.psd", "server": "https://n2.pawchive.pw"},
+                {"name": "duplicate.jpg", "path": "/same.jpg", "server": "https://n1.pawchive.pw"},
+            ],
+            "previews": [],
+        }
+    )
+
+    assert [(attachment.name, attachment.path, attachment.index) for attachment in post.attachments] == [
+        ("preview.jpg", "/same.jpg", 0),
+        ("source.psd", "/source.psd", 1),
+    ]
