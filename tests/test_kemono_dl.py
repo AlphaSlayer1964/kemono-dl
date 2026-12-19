@@ -6,7 +6,7 @@ import pytest
 from requests import HTTPError
 
 from kemono_dl import KemonoDL
-from kemono_dl.models import Creator, FavoriteCreator, ParsedUrl, Post
+from kemono_dl.models import Creator, FavoriteCreator, Post
 
 TEST_DATA_PATH = "tests/data"
 
@@ -36,6 +36,14 @@ def test_is_loggedin_false(mock_get, kemono_dl: KemonoDL) -> None:
         KemonoDL.COOMER_DOMAIN + "/api/v1/account",
         headers={"accept": "text/css"},
     )
+
+
+@patch("kemono_dl.session.requests.Session.get")
+def test_is_loggedin_pawchive(mock_get, kemono_dl: KemonoDL) -> None:
+    mock_get.return_value = Mock(ok=True)
+    result = kemono_dl.isLoggedin(KemonoDL.PAWCHIVE_DOMAIN)
+    assert result is True
+    mock_get.assert_called_once_with(KemonoDL.PAWCHIVE_DOMAIN + "/account")
 
 
 @patch("kemono_dl.session.requests.Session.get")
@@ -130,6 +138,21 @@ def test_login(mock_post, kemono_dl: KemonoDL) -> None:
     mock_post.assert_called_once_with(
         KemonoDL.COOMER_DOMAIN + "/api/v1/authentication/login",
         json={"username": "username", "password": "password"},
+    )
+
+
+@patch("kemono_dl.session.requests.Session.post")
+def test_login_pawchive(mock_post, kemono_dl: KemonoDL) -> None:
+    response = Mock()
+    response.raise_for_status = Mock()
+    mock_post.return_value = response
+
+    result = kemono_dl.login(KemonoDL.PAWCHIVE_DOMAIN, "username", "password")
+
+    assert result is True
+    mock_post.assert_called_once_with(
+        KemonoDL.PAWCHIVE_DOMAIN + "/account/login",
+        data={"location": "/artists", "username": "username", "password": "password"},
     )
 
 

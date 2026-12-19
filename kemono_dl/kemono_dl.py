@@ -106,29 +106,26 @@ class KemonoDL:
 
     def login(self, domain: str, username: str, password: str) -> bool:
         try:
-            if KemonoDL.PAWCHIVE_DOMAIN:
+            if domain == KemonoDL.PAWCHIVE_DOMAIN:
                 url = f"{domain}/account/login"
                 response = self.session.post(url, data={"location": "/artists", "username": username, "password": password})
-                response.raise_for_status()
-                return True
             else:
                 url = f"{domain}/api/v1/authentication/login"
                 response = self.session.post(url, json={"username": username, "password": password})
-                response.raise_for_status()
-                return True
+            response.raise_for_status()
+            return True
         except RequestException as e:
             print(f"[Error] Unable to login: {e}")
             return False
 
     def isLoggedin(self, domain: str) -> bool:
-        if KemonoDL.PAWCHIVE_DOMAIN:
+        if domain == KemonoDL.PAWCHIVE_DOMAIN:
             url = f"{domain}/account"
             response = self.session.get(url)
-            return response.ok
         else:
             url = f"{domain}/api/v1/account"
             response = self.session.get(url, headers={"accept": "text/css"})
-            return response.ok
+        return response.ok
 
     def get_creator_profile(self, domain: str, service: str, creator_id: str) -> Creator | None:
         try:
