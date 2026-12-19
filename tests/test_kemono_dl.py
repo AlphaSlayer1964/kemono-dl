@@ -1,12 +1,12 @@
 import json
 from http.cookiejar import LoadError
-from unittest.mock import MagicMock, Mock, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 import pytest
 from requests import HTTPError
 
 from kemono_dl import KemonoDL
-from kemono_dl.models import Creator, FavoriteCreator, ParsedUrl, Post
+from kemono_dl.models import Creator, FavoriteCreator, Post
 
 TEST_DATA_PATH = "tests/data"
 
@@ -227,3 +227,25 @@ def test_load_cookies_exception(mock_cookiejar_cls, kemono_dl: KemonoDL, capsys)
     mock_jar.load.assert_called_once_with("cookies.txt")
     captured = capsys.readouterr().out
     assert "[Error] Failed to load cookies from cookies.txt" in captured
+
+
+@patch("kemono_dl.kemono_dl.time.sleep")
+def test_download_url_reports_post_progress(mock_sleep, kemono_dl: KemonoDL) -> None:
+    kemono_dl.get_all_creator_post_ids = Mock(return_value=["POST_1", "POST_2"])
+    kemono_dl.download_post = Mock()
+
+    kemono_dl.download_url("https://pawchive.pw/patreon/user/USER_123")
+
+    assert kemono_dl.download_post.call_args_list == [
+        call(KemonoDL.PAWCHIVE_DOMAIN, "patreon", "USER_123", "POST_1", (1, 2)),
+        call(KemonoDL.PAWCHIVE_DOMAIN, "patreon", "USER_123", "POST_2", (2, 2)),
+    ]
+
+
+def test_download_post_log_starts_with_progress(kemono_dl: KemonoDL, capsys) -> None:
+    kemono_dl.get_post = Mock(return_value=None)
+
+    kemono_dl.download_post(KemonoDL.PAWCHIVE_DOMAIN, "patreon", "USER_123", "POST_1", (3, 10))
+
+    first_line = capsys.readouterr().out.splitlines()[0]
+    assert first_line.startswith("[Post 3/10] [downloading] Post URL:")
