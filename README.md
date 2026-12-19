@@ -53,6 +53,7 @@ A downloader tool for kemono and coomer and pawchive websties.
 | `--skip-attachments`               | Skip downloading post attachments.                                                                                                                            |
 | `--write-content`                  | Write the post content to a file.                                                                                                                             |
 | `--no-tmp`                         | Do not use `.tmp` files. Write directly into the output file.                                                                                                 |
+| `--thumbnail-fallback`             | Fall back to downloading the thumbnail when an attachment download fails.                                                                                     |
 
 > **\*1** You can apply date filters to different types. The available options are `"added:YYYYMMDD"`, `"edited:YYYYMMDD"`, and `"published:YYYYMMDD"`. If no type is specified, the published date is used by default.
 
@@ -98,6 +99,7 @@ patreon/12345/67890/content.html
 | `{edited}`            | DateTime the post was edited by kemono/coomer. Use `{edited:FORMAT}` to format. See [format codes](https://docs.python.org/3/library/datetime.html#strftime-and-strptime-format-codes). **(\*1, \*2, \*3)** |
 | `{index}`             | The index order of the posts file and attachments. (Starts at 0) **(\*5)**                                                                                                                                  |
 | `{attachments_count}` | The total number of post attchments (Includes post file).                                                                                                                                                   |
+| `{is_thumbnail}`      | `True` when the file was downloaded from the thumbnail fallback, otherwise `False`.                                                                                                                        |
 
 > **\*1** If there is an error parsinf `{added}`, `{published}`, or `{edited}` it will default to `January 1, 0001`. This includes if any of those values are `Null` for the post.  
 
